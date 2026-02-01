@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cinema Metadata Pipeline</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .upload-area {
+            border: 2px dashed #007bff;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            background-color: #f8f9fa;
+            transition: all 0.3s ease;
+        }
+        .upload-area:hover {
+            border-color: #0056b3;
+            background-color: #e3f2fd;
+        }
+        .upload-area.dragover {
+            border-color: #28a745;
+            background-color: #d4edda;
+        }
+        .metadata-card {
+            border-left: 4px solid #007bff;
+        }
+        .lens-metadata {
+            border-left-color: #28a745;
+        }
+        .camera-metadata {
+            border-left-color: #ffc107;
+        }
+        .status-badge {
+            font-size: 0.8em;
+        }
+        .file-info {
+            background-color: #f8f9fa;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .progress-container {
+            display: none;
+        }
+        .sidebar {
+            background-color: #f8f9fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .main-content {
+            padding: 20px;
+        }
+        .nav-pills .nav-link.active {
+            background-color: #007bff;
+        }
+        .metadata-table th {
+            background-color: #e9ecef;
+            border-top: none;
+        }
+        .btn-upload {
+            background: linear-gradient(45deg, #007bff, #0056b3);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        .btn-upload:hover {
+            background: linear-gradient(45deg, #0056b3, #004085);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,123,255,0.3);
+        }
+        .alert {
+            border-radius: 10px;
+            border: none;
+        }
+        .card {
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border: none;
+        }
+        .form-control, .form-select {
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+        .form-control:focus, .form-select:focus {
+            border-color: #007bff;
+            box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- Sidebar -->
+            <div class="col-md-3 sidebar">
+                <h4 class="mb-4">
+                    <i class="fas fa-film text-primary"></i>
+                    Cinema Metadata Pipeline
+                </h4>
+                
+                <ul class="nav nav-pills flex-column" id="mainTabs" role="tablist">
+                    <li class="nav-item mb-2">
+                        <a class="nav-link active" id="upload-tab" data-bs-toggle="pill" href="#upload" role="tab">
+                            <i class="fas fa-upload me-2"></i>Upload & Process
+                        </a>
+                    </li>
+                    <li class="nav-item mb-2">
+                        <a class="nav-link" id="metadata-tab" data-bs-toggle="pill" href="#metadata" role="tab">
+                            <i class="fas fa-database me-2"></i>Metadata Library
+                        </a>
+                    </li>
+                    <li class="nav-item mb-2">
+                        <a class="nav-link" id="storage-tab" data-bs-toggle="pill" href="#storage" role="tab">
+                            <i class="fas fa-server me-2"></i>Storage Integration
+                        </a>
+                    </li>
+                    <li class="nav-item mb-2">
+                        <a class="nav-link" id="silverstack-tab" data-bs-toggle="pill" href="#silverstack" role="tab">
+                            <i class="fas fa-cube me-2"></i>SilverStack
+                        </a>
+                    </li>
+                    <li class="nav-item mb-2">
+                        <a class="nav-link" id="settings-tab" data-bs-toggle="pill" href="#settings" role="tab">
+                            <i class="fas fa-cog me-2"></i>Settings
+                        </a>
+                    </li>
+                </ul>
+                
+                <hr class="my-4">
+                
+                <div class="text-center">
+                    <small class="text-muted">
+                        <i class="fas fa-info-circle me-1"></i>
+                        Version 1.0.0
+                    </small>
+                </div>
+            </div>
+            
+            <!-- Main Content -->
+            <div class="col-md-9 main-content">
+                <div class="tab-content" id="mainTabsContent">
+                    
+                    <!-- Upload & Process Tab -->
+                    <div class="tab-pane fade show active" id="upload" role="tabpanel">
+                        <div class="row">
+                            <div class="col-12">
+                                <h2 class="mb-4">
+                                    <i class="fas fa-upload text-primary me-2"></i>
+                                    Upload & Process Camera Files
+                                </h2>
+                                
+                                <div class="upload-area" id="uploadArea">
+                                    <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-3"></i>
+                                    <h5>Drag & Drop Files Here</h5>
+                                    <p class="text-muted">or click to browse</p>
+                                    <input type="file" id="fileInput" class="d-none" multiple accept=".mxf,.ari,.r3d,.mov,.mp4">
+                                    <button class="btn btn-upload" onclick="document.getElementById('fileInput').click()">
+                                        <i class="fas fa-folder-open me-2"></i>Choose Files
+                                    </button>
+                                </div>
+                                
+                                <div class="progress-container mt-4" id="progressContainer">
+                                    <div class="progress">
+                                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                             role="progressbar" style="width: 0%"></div>
+                                    </div>
+                                    <small class="text-muted mt-2 d-block">Processing files...</small>
+                                </div>
+                                
+                                <div class="row mt-4">
+                                    <div class="col-md-6">
+                                        <label for="lensSystem" class="form-label">Lens System</label>
+                                        <select class="form-select" id="lensSystem">
+                                            <option value="none">No Lens System</option>
+                                            <option value="cooke_i">Cooke /i</option>
+                                            <option value="zeiss_xd">Zeiss XD</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="projectName" class="form-label">Project Name</label>
+                                        <input type="text" class="form-control" id="projectName" 
+                                               placeholder="Enter project name" value="Default Project">
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4" id="uploadResults"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Metadata Library Tab -->
+                    <div class="tab-pane fade" id="metadata" role="tabpanel">
+                        <div class="row">
+                            <div class="col-12">
+                                <h2 class="mb-4">
+                                    <i class="fas fa-database text-primary me-2"></i>
+                                    Metadata Library
+                                </h2>
+                                
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="searchInput" 
+                                                   placeholder="Search files...">
+                                            <button class="btn btn-outline-secondary" type="button" id="searchBtn">
+                                                <i class="fas fa-search"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6 text-end">
+                                        <button class="btn btn-outline-primary" id="refreshBtn">
+                                            <i class="fas fa-sync-alt me-2"></i>Refresh
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="table-responsive">
+                                    <table class="table table-hover metadata-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Filename</th>
+                                                <th>Camera</th>
+                                                <th>Lens</th>
+                                                <th>Size</th>
+                                                <th>Date</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="metadataTableBody">
+                                            <tr>
+                                                <td colspan="6" class="text-center text-muted">
+                                                    <i class="fas fa-spinner fa-spin me-2"></i>Loading...
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Storage Integration Tab -->
+                    <div class="tab-pane fade" id="storage" role="tabpanel">
+                        <div class="row">
+                            <div class="col-12">
+                                <h2 class="mb-4">
+                                    <i class="fas fa-server text-primary me-2"></i>
+                                    Storage Integration
+                                </h2>
+                                
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">Storage Connection</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <form id="storageConfigForm">
+                                                    <div class="mb-3">
+                                                        <label for="storageType" class="form-label">Storage Type</label>
+                                                        <select class="form-select" id="storageType">
+                                                            <option value="sns">Studio Network Solutions (SNS)</option>
+                                                            <option value="elements">Elements</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="storageHost" class="form-label">Host</label>
+                                                        <input type="text" class="form-control" id="storageHost" 
+                                                               placeholder="storage.studio.local">
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="storageUsername" class="form-label">Username</label>
+                                                        <input type="text" class="form-control" id="storageUsername">
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="storagePassword" class="form-label">Password</label>
+                                                        <input type="password" class="form-control" id="storagePassword">
+                                                    </div>
+                                                    <button type="submit" class="btn btn-primary">
+                                                        <i class="fas fa-plug me-2"></i>Test Connection
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">Ingest to Storage</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="mb-3">
+                                                    <label for="ingestMetadataId" class="form-label">Select Metadata</label>
+                                                    <select class="form-select" id="ingestMetadataId">
+                                                        <option value="">Select metadata to ingest...</option>
+                                                    </select>
+                                                </div>
+                                                <button class="btn btn-success" id="ingestBtn" disabled>
+                                                    <i class="fas fa-upload me-2"></i>Ingest to Storage
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- SilverStack Tab -->
+                    <div class="tab-pane fade" id="silverstack" role="tabpanel">
+                        <div class="row">
+                            <div class="col-12">
+                                <h2 class="mb-4">
+                                    <i class="fas fa-cube text-primary me-2"></i>
+                                    SilverStack Integration
+                                </h2>
+                                
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">SilverStack Connection</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <form id="silverstackConfigForm">
+                                                    <div class="mb-3">
+                                                        <label for="silverstackPath" class="form-label">SilverStack Path</label>
+                                                        <input type="text" class="form-control" id="silverstackPath" 
+                                                               placeholder="/Applications/SilverStack">
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label for="silverstackProject" class="form-label">Project Name</label>
+                                                        <input type="text" class="form-control" id="silverstackProject" 
+                                                               placeholder="MyProject">
+                                                    </div>
+                                                    <button type="submit" class="btn btn-primary">
+                                                        <i class="fas fa-plug me-2"></i>Test Connection
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">Integrate with SilverStack</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="mb-3">
+                                                    <label for="integrateMetadataId" class="form-label">Select Metadata</label>
+                                                    <select class="form-select" id="integrateMetadataId">
+                                                        <option value="">Select metadata to integrate...</option>
+                                                    </select>
+                                                </div>
+                                                <button class="btn btn-success" id="integrateBtn" disabled>
+                                                    <i class="fas fa-link me-2"></i>Integrate with SilverStack
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Settings Tab -->
+                    <div class="tab-pane fade" id="settings" role="tabpanel">
+                        <div class="row">
+                            <div class="col-12">
+                                <h2 class="mb-4">
+                                    <i class="fas fa-cog text-primary me-2"></i>
+                                    Settings
+                                </h2>
+                                
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">Application Settings</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="mb-3">
+                                                    <label class="form-label">Max File Size</label>
+                                                    <div class="input-group">
+                                                        <input type="number" class="form-control" value="500" id="maxFileSize">
+                                                        <span class="input-group-text">MB</span>
+                                                    </div>
+                                                </div>
+                                                <div class="mb-3">
+                                                    <label class="form-label">Allowed File Types</label>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" value="mxf" checked>
+                                                        <label class="form-check-label">MXF</label>
+                                                    </div>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" value="ari" checked>
+                                                        <label class="form-check-label">ARRI</label>
+                                                    </div>
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" value="r3d" checked>
+                                                        <label class="form-check-label">RED</label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h5 class="mb-0">System Status</h5>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="d-flex justify-content-between mb-2">
+                                                    <span>Database Status:</span>
+                                                    <span class="badge bg-success" id="dbStatus">Connected</span>
+                                                </div>
+                                                <div class="d-flex justify-content-between mb-2">
+                                                    <span>Total Files:</span>
+                                                    <span id="totalFiles">0</span>
+                                                </div>
+                                                <div class="d-flex justify-content-between mb-2">
+                                                    <span>Storage Space:</span>
+                                                    <span id="storageSpace">0 MB</span>
+                                                </div>
+                                                <hr>
+                                                <button class="btn btn-outline-primary btn-sm" id="refreshStatus">
+                                                    <i class="fas fa-sync-alt me-2"></i>Refresh Status
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Metadata Detail Modal -->
+    <div class="modal fade" id="metadataModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Metadata Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="metadataModalBody">
+                    <!-- Metadata details will be loaded here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="downloadSidecarBtn">
+                        <i class="fas fa-download me-2"></i>Download Sidecar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Global variables
+        let currentMetadataId = null;
+        let metadataList = [];
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeApp();
+            setupEventListeners();
+            loadMetadataList();
+            checkSystemStatus();
+        });
+
+        function initializeApp() {
+            // Setup file upload drag and drop
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('fileInput');
+
+            uploadArea.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+
+            uploadArea.addEventListener('dragleave', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+            });
+
+            uploadArea.addEventListener('drop', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                const files = e.dataTransfer.files;
+                handleFileUpload(files);
+            });
+
+            uploadArea.addEventListener('click', function() {
+                fileInput.click();
+            });
+
+            fileInput.addEventListener('change', function(e) {
+                handleFileUpload(e.target.files);
+            });
+        }
+
+        function setupEventListeners() {
+            // Search functionality
+            document.getElementById('searchBtn').addEventListener('click', searchMetadata);
+            document.getElementById('searchInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') searchMetadata();
+            });
+
+            // Refresh buttons
+            document.getElementById('refreshBtn').addEventListener('click', loadMetadataList);
+            document.getElementById('refreshStatus').addEventListener('click', checkSystemStatus);
+
+            // Storage configuration
+            document.getElementById('storageConfigForm').addEventListener('submit', testStorageConnection);
+            document.getElementById('ingestBtn').addEventListener('click', ingestToStorage);
+
+            // SilverStack configuration
+            document.getElementById('silverstackConfigForm').addEventListener('submit', testSilverstackConnection);
+            document.getElementById('integrateBtn').addEventListener('click', integrateWithSilverstack);
+
+            // Download sidecar
+            document.getElementById('downloadSidecarBtn').addEventListener('click', downloadSidecar);
+        }
+
+        async function handleFileUpload(files) {
+            if (files.length === 0) return;
+
+            const formData = new FormData();
+            for (let file of files) {
+                formData.append('file', file);
+            }
+            formData.append('lens_system', document.getElementById('lensSystem').value);
+            formData.append('project_name', document.getElementById('projectName').value);
+
+            // Show progress
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBar = progressContainer.querySelector('.progress-bar');
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    progressBar.style.width = '100%';
+                    progressBar.classList.remove('progress-bar-animated');
+                    
+                    showAlert('success', `File processed successfully: ${result.metadata.filename}`);
+                    loadMetadataList();
+                    
+                    // Update dropdowns
+                    updateMetadataDropdowns();
+                } else {
+                    showAlert('danger', `Error: ${result.error}`);
+                }
+            } catch (error) {
+                showAlert('danger', `Upload failed: ${error.message}`);
+            } finally {
+                setTimeout(() => {
+                    progressContainer.style.display = 'none';
+                    progressBar.style.width = '0%';
+                    progressBar.classList.add('progress-bar-animated');
+                }, 2000);
+            }
+        }
+
+        async function loadMetadataList() {
+            try {
+                const response = await fetch('/api/metadata');
+                const result = await response.json();
+
+                if (result.success) {
+                    metadataList = result.metadata;
+                    displayMetadataTable(result.metadata);
+                    updateMetadataDropdowns();
+                } else {
+                    showAlert('danger', `Failed to load metadata: ${result.error}`);
+                }
+            } catch (error) {
+                showAlert('danger', `Failed to load metadata: ${error.message}`);
+            }
+        }
+
+        function displayMetadataTable(metadata) {
+            const tbody = document.getElementById('metadataTableBody');
+            
+            if (metadata.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No metadata found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = metadata.map(item => `
+                <tr>
+                    <td>
+                        <i class="fas fa-file-video text-primary me-2"></i>
+                        ${item.original_filename}
+                    </td>
+                    <td>
+                        <span class="badge bg-warning">Camera</span>
+                    </td>
+                    <td>
+                        <span class="badge bg-success">Lens</span>
+                    </td>
+                    <td>${formatFileSize(item.file_size)}</td>
+                    <td>${formatDate(item.created_at)}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1" onclick="viewMetadata('${item.file_id}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteMetadata('${item.file_id}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateMetadataDropdowns() {
+            const ingestSelect = document.getElementById('ingestMetadataId');
+            const integrateSelect = document.getElementById('integrateMetadataId');
+            
+            const options = metadataList.map(item => 
+                `<option value="${item.file_id}">${item.original_filename}</option>`
+            ).join('');
+            
+            ingestSelect.innerHTML = '<option value="">Select metadata to ingest...</option>' + options;
+            integrateSelect.innerHTML = '<option value="">Select metadata to integrate...</option>' + options;
+            
+            // Enable buttons when selections are made
+            ingestSelect.addEventListener('change', function() {
+                document.getElementById('ingestBtn').disabled = !this.value;
+            });
+            
+            integrateSelect.addEventListener('change', function() {
+                document.getElementById('integrateBtn').disabled = !this.value;
+            });
+        }
+
+        async function viewMetadata(metadataId) {
+            try {
+                const response = await fetch(`/api/metadata/${metadataId}`);
+                const result = await response.json();
+
+                if (result.success) {
+                    currentMetadataId = metadataId;
+                    displayMetadataDetails(result.metadata);
+                    const modal = new bootstrap.Modal(document.getElementById('metadataModal'));
+                    modal.show();
+                } else {
+                    showAlert('danger', `Failed to load metadata: ${result.error}`);
+                }
+            } catch (error) {
+                showAlert('danger', `Failed to load metadata: ${error.message}`);
+            }
+        }
+
+        function displayMetadataDetails(metadata) {
+            const modalBody = document.getElementById('metadataModalBody');
+            
+            modalBody.innerHTML = `
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>File Information</h6>
+                        <div class="file-info">
+                            <p><strong>Filename:</strong> ${metadata.original_filename}</p>
+                            <p><strong>File Size:</strong> ${formatFileSize(metadata.file_size)}</p>
+                            <p><strong>File Hash:</strong> <code>${metadata.file_hash}</code></p>
+                            <p><strong>Created:</strong> ${formatDate(metadata.creation_time)}</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Camera Information</h6>
+                        <div class="file-info">
+                            <p><strong>Model:</strong> ${metadata.camera_meta.camera_model}</p>
+                            <p><strong>Serial:</strong> ${metadata.camera_meta.camera_serial}</p>
+                            <p><strong>Firmware:</strong> ${metadata.camera_meta.firmware_version}</p>
+                            <p><strong>Resolution:</strong> ${metadata.camera_meta.resolution}</p>
+                            <p><strong>Frame Rate:</strong> ${metadata.camera_meta.frame_rate} fps</p>
+                            <p><strong>ISO:</strong> ${metadata.camera_meta.iso}</p>
+                        </div>
+                    </div>
+                </div>
+                ${metadata.lens_meta ? `
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6>Lens Information</h6>
+                        <div class="file-info">
+                            <p><strong>Model:</strong> ${metadata.lens_meta.lens_model}</p>
+                            <p><strong>Serial:</strong> ${metadata.lens_meta.serial_number}</p>
+                            <p><strong>Focal Length:</strong> ${metadata.lens_meta.focal_length}mm</p>
+                            <p><strong>Aperture:</strong> f/${metadata.lens_meta.aperture}</p>
+                            <p><strong>Focus Distance:</strong> ${metadata.lens_meta.focus_distance}m</p>
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
+            `;
+        }
+
+        async function downloadSidecar() {
+            if (!currentMetadataId) return;
+            
+            try {
+                const response = await fetch(`/api/sidecar/${currentMetadataId}`);
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `sidecar_${currentMetadataId}.xml`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                } else {
+                    showAlert('danger', 'Failed to download sidecar file');
+                }
+            } catch (error) {
+                showAlert('danger', `Download failed: ${error.message}`);
+            }
+        }
+
+        async function testStorageConnection(e) {
+            e.preventDefault();
+            
+            const formData = {
+                type: document.getElementById('storageType').value,
+                host: document.getElementById('storageHost').value,
+                username: document.getElementById('storageUsername').value,
+                password: document.getElementById('storagePassword').value
+            };
+
+            try {
+                const response = await fetch('/api/storage/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+                showAlert(result.success ? 'success' : 'danger', result.message);
+            } catch (error) {
+                showAlert('danger', `Connection test failed: ${error.message}`);
+            }
+        }
+
+        async function ingestToStorage() {
+            const metadataId = document.getElementById('ingestMetadataId').value;
+            if (!metadataId) return;
+
+            const storageConfig = {
+                type: document.getElementById('storageType').value,
+                params: {
+                    host: document.getElementById('storageHost').value,
+                    username: document.getElementById('storageUsername').value,
+                    password: document.getElementById('storagePassword').value
+                }
+            };
+
+            try {
+                const response = await fetch('/api/storage/ingest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        metadata_id: metadataId,
+                        storage_config: storageConfig
+                    })
+                });
+
+                const result = await response.json();
+                showAlert(result.success ? 'success' : 'danger', result.message);
+            } catch (error) {
+                showAlert('danger', `Ingest failed: ${error.message}`);
+            }
+        }
+
+        async function testSilverstackConnection(e) {
+            e.preventDefault();
+            
+            const formData = {
+                project_path: document.getElementById('silverstackPath').value,
+                project_name: document.getElementById('silverstackProject').value
+            };
+
+            try {
+                const response = await fetch('/api/silverstack/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+                showAlert(result.success ? 'success' : 'danger', result.message);
+            } catch (error) {
+                showAlert('danger', `Connection test failed: ${error.message}`);
+            }
+        }
+
+        async function integrateWithSilverstack() {
+            const metadataId = document.getElementById('integrateMetadataId').value;
+            if (!metadataId) return;
+
+            const formData = {
+                metadata_id: metadataId,
+                project_path: document.getElementById('silverstackPath').value,
+                project_name: document.getElementById('silverstackProject').value
+            };
+
+            try {
+                const response = await fetch('/api/silverstack/integrate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+                showAlert(result.success ? 'success' : 'danger', result.message);
+            } catch (error) {
+                showAlert('danger', `Integration failed: ${error.message}`);
+            }
+        }
+
+        async function checkSystemStatus() {
+            try {
+                const response = await fetch('/api/health');
+                const result = await response.json();
+
+                if (result.success) {
+                    document.getElementById('dbStatus').textContent = 'Connected';
+                    document.getElementById('dbStatus').className = 'badge bg-success';
+                    document.getElementById('totalFiles').textContent = metadataList.length;
+                } else {
+                    document.getElementById('dbStatus').textContent = 'Disconnected';
+                    document.getElementById('dbStatus').className = 'badge bg-danger';
+                }
+            } catch (error) {
+                document.getElementById('dbStatus').textContent = 'Error';
+                document.getElementById('dbStatus').className = 'badge bg-danger';
+            }
+        }
+
+        function searchMetadata() {
+            const query = document.getElementById('searchInput').value;
+            if (!query.trim()) {
+                displayMetadataTable(metadataList);
+                return;
+            }
+
+            const filtered = metadataList.filter(item => 
+                item.original_filename.toLowerCase().includes(query.toLowerCase())
+            );
+            displayMetadataTable(filtered);
+        }
+
+        function showAlert(type, message) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            const container = document.getElementById('uploadResults');
+            container.appendChild(alertDiv);
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function formatDate(dateString) {
+            return new Date(dateString).toLocaleString();
+        }
+    </script>
+</body>
+</html>

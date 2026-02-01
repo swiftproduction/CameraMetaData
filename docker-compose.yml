@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  cinema-metadata:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - DEBUG=False
+      - DATABASE_PATH=/app/data/metadata.db
+      - UPLOAD_FOLDER=/app/data/uploads
+      - SIDECAR_FOLDER=/app/data/sidecars
+      - TEMP_FOLDER=/app/data/temp
+      - LOG_FILE=/app/logs/app.log
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./.env:/app/.env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Add a reverse proxy
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - cinema-metadata
+    restart: unless-stopped
+
+volumes:
+  data:
+  logs:
